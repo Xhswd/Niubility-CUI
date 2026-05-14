@@ -10,6 +10,7 @@ from textwrap import dedent
 
 from model_inventory import find_comfyui_path
 from workflow_analyzer import analyze
+from workflow_io import load_api_workflow
 
 
 PYTHON_CLIENT = r'''#!/usr/bin/env python3
@@ -143,12 +144,7 @@ main().catch((error) => {
 
 
 def validate_workflow(path: Path) -> None:
-    with path.open("r", encoding="utf-8") as handle:
-        payload = json.load(handle)
-    if not isinstance(payload, dict):
-        raise ValueError("Workflow JSON must be an object.")
-    if "nodes" in payload:
-        raise ValueError("This looks like UI-format JSON. Export ComfyUI workflow in API format first.")
+    load_api_workflow(path)
 
 
 def write_file(path: Path, content: str) -> None:

@@ -12,6 +12,8 @@ import urllib.request
 from pathlib import Path
 from typing import Any
 
+from workflow_io import load_api_workflow
+
 
 def get_json(url: str, timeout: float) -> Any:
     with urllib.request.urlopen(url, timeout=timeout) as response:
@@ -28,18 +30,6 @@ def post_json(url: str, payload: dict[str, Any], timeout: float) -> Any:
     )
     with urllib.request.urlopen(request, timeout=timeout) as response:
         return json.loads(response.read().decode("utf-8"))
-
-
-def load_api_workflow(path: Path) -> dict[str, Any]:
-    with path.open("r", encoding="utf-8") as handle:
-        workflow = json.load(handle)
-    if isinstance(workflow, dict) and "prompt" in workflow and isinstance(workflow["prompt"], dict):
-        workflow = workflow["prompt"]
-    if not isinstance(workflow, dict):
-        raise ValueError("Workflow JSON must be an object.")
-    if "nodes" in workflow:
-        raise ValueError("This looks like UI-format JSON. Export in API format before running.")
-    return workflow
 
 
 def view_url(base_url: str, item: dict[str, Any]) -> str | None:

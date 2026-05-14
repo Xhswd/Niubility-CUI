@@ -9,6 +9,8 @@ import random
 from pathlib import Path
 from typing import Any
 
+from workflow_io import load_api_workflow
+
 
 PLACEHOLDER_KEYS = {
     "ckpt_name": "model",
@@ -19,13 +21,7 @@ PLACEHOLDER_KEYS = {
 
 
 def load_workflow(path: Path) -> dict[str, Any]:
-    with path.open("r", encoding="utf-8") as handle:
-        workflow = json.load(handle)
-    if isinstance(workflow, dict) and "prompt" in workflow and isinstance(workflow["prompt"], dict):
-        workflow = workflow["prompt"]
-    if not isinstance(workflow, dict) or "nodes" in workflow:
-        raise ValueError("Expected API-format ComfyUI workflow JSON.")
-    return workflow
+    return load_api_workflow(path)
 
 
 def replace_text_placeholders(value: str, replacements: dict[str, str | None]) -> str:
