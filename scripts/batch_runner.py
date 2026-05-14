@@ -192,11 +192,9 @@ def main() -> int:
         "smoke_test": args.smoke_test,
         "total_jobs_in_plan": len(plan["jobs"]),
         "count": len(results),
-        "failed": sum(1 for item in results if item["status"] != "ok"),
+        "failed": sum(1 for item in results if item["status"] not in {"ok", "planned"}),
         "results": results,
     }
-    if args.dry_run:
-        report["failed"] = 0
     report_path = output_dir / "batch_report.json"
     report_path.write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
 

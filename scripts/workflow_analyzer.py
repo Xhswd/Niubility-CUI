@@ -416,12 +416,16 @@ def main() -> int:
         return 2
 
     comfyui_path = find_comfyui_path(args.comfyui_path)
-    report = analyze(
-        workflow_path=workflow_path,
-        comfyui_path=comfyui_path,
-        base_url=None if args.no_api else args.base_url,
-        timeout=args.timeout,
-    )
+    try:
+        report = analyze(
+            workflow_path=workflow_path,
+            comfyui_path=comfyui_path,
+            base_url=None if args.no_api else args.base_url,
+            timeout=args.timeout,
+        )
+    except (OSError, json.JSONDecodeError) as exc:
+        print(f"Failed to analyze workflow: {exc}")
+        return 2
     if args.json:
         print(json.dumps(report, indent=2, ensure_ascii=False))
     else:

@@ -8,6 +8,8 @@ import json
 from pathlib import Path
 from typing import Any
 
+from workflow_io import load_json, require_api_workflow
+
 
 TOKEN_MAP = {
     "controlnet": ("CONTROLNET_MODEL_PLACEHOLDER", "CONTROLNET_PLACEHOLDER"),
@@ -29,15 +31,9 @@ MODEL_INPUTS = {
 
 
 def load_workflow(path: Path) -> tuple[dict[str, Any], bool]:
-    with path.open("r", encoding="utf-8") as handle:
-        payload = json.load(handle)
-    wrapped = False
-    workflow = payload
-    if isinstance(payload, dict) and "prompt" in payload and isinstance(payload["prompt"], dict):
-        workflow = payload["prompt"]
-        wrapped = True
-    if not isinstance(workflow, dict) or "nodes" in workflow:
-        raise ValueError("Expected API-format ComfyUI workflow JSON.")
+    payload = load_json(path)
+    require_api_workflow(payload)
+    wrapped = isinstance(payload, dict) and isinstance(payload.get("prompt"), dict)
     return payload, wrapped
 
 

@@ -210,7 +210,47 @@ class WorkflowToolTests(unittest.TestCase):
 
         self.assertEqual(completed.returncode, 1, completed.stdout)
         report = json.loads(completed.stdout)
+        self.assertEqual(report["failed"], 1)
         self.assertEqual(report["results"][0]["status"], "invalid")
+
+    def test_workflow_patch_rejects_non_workflow_json(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            not_workflow = root / "not_workflow.json"
+            not_workflow.write_text(json.dumps({"foo": "bar"}), encoding="utf-8")
+            completed = self.run_script_raw(
+                str(SCRIPTS / "workflow_patch.py"),
+                str(not_workflow),
+                "--output",
+                str(root / "patched.json"),
+                "--model",
+                "model.safetensors",
+            )
+
+        self.assertEqual(completed.returncode, 2, completed.stdout)
+        self.assertIn("Expected API-format ComfyUI workflow JSON", completed.stdout)
+
+    def test_workflow_analyzer_reports_bad_json_without_traceback(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            bad_json = root / "bad.json"
+            bad_json.write_text("{bad json", encoding="utf-8")
+            completed = self.run_script_raw(str(SCRIPTS / "workflow_analyzer.py"), str(bad_json), "--json")
+
+        self.assertEqual(completed.returncode, 2, completed.stdout)
+        self.assertIn("Failed to analyze workflow", completed.stdout)
+        self.assertNotIn("Traceback", completed.stdout)
+
+    def test_preflight_reports_bad_json_without_traceback(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            bad_json = root / "bad.json"
+            bad_json.write_text("{bad json", encoding="utf-8")
+            completed = self.run_script_raw(str(SCRIPTS / "preflight_report.py"), "--workflow", str(bad_json), "--json")
+
+        self.assertEqual(completed.returncode, 2, completed.stdout)
+        self.assertIn("Failed to build preflight report", completed.stdout)
+        self.assertNotIn("Traceback", completed.stdout)
 
 
 if __name__ == "__main__":

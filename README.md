@@ -54,3 +54,6 @@ The tests cover the highest-risk behavior:
 - Upscale jobs can prepare from an input image without requiring user prompt text.
 - Upscale recommendations match the bundled workflow's checkpoint dependency.
 - Exported Python clients unwrap `{"prompt": ...}` workflow payloads before submission.
+- API export and workflow patching reject non-workflow JSON instead of producing misleading files.
+- Batch dry runs report invalid jobs as failures.
+- Analyzer and preflight commands report malformed JSON without Python tracebacks.

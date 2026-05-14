@@ -255,6 +255,9 @@ def main() -> int:
     except FileNotFoundError as exc:
         print(str(exc))
         return 2
+    except (OSError, json.JSONDecodeError, ValueError) as exc:
+        print(f"Failed to build preflight report: {exc}")
+        return 2
 
     if args.output:
         output = Path(args.output).expanduser().resolve()
