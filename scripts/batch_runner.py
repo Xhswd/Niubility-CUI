@@ -10,6 +10,8 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from image_job import PROMPT_OPTIONAL_FAMILIES, choose_family
+
 
 def load_plan(path: Path) -> dict[str, Any]:
     with path.open("r", encoding="utf-8") as handle:
@@ -33,22 +35,27 @@ def command_for_job(
     run: bool,
     no_wait: bool,
 ) -> list[str]:
-    task = job.get("task") or job.get("prompt") or job.get("positive")
-    if not task:
+    merged = {**defaults, **job}
+    task = merged.get("task") or merged.get("prompt") or merged.get("positive")
+    family = choose_family(str(task or ""), merged.get("family"))
+    if not task and family not in PROMPT_OPTIONAL_FAMILIES:
         raise ValueError(f"Job {index} needs task, prompt, or positive.")
-
     name = job.get("name") or f"job_{index:04d}"
     command = [
         sys.executable,
         str(Path(__file__).resolve().parent / "image_job.py"),
-        str(task),
-        "--output-dir",
-        str(output_dir / name),
-        "--name",
-        name,
     ]
+    if task:
+        command.append(str(task))
+    command.extend(
+        [
+            "--output-dir",
+            str(output_dir / name),
+            "--name",
+            name,
+        ]
+    )
 
-    merged = {**defaults, **job}
     for key, flag in {
         "family": "--family",
         "template": "--template",

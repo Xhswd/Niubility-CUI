@@ -26,6 +26,16 @@ class WorkflowToolTests(unittest.TestCase):
         self.assertEqual(completed.returncode, 0, completed.stdout)
         return json.loads(completed.stdout)
 
+    def run_script_raw(self, *args: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            [sys.executable, *args],
+            cwd=ROOT,
+            text=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            check=False,
+        )
+
     def fake_comfyui(self, root: Path) -> Path:
         comfyui = root / "ComfyUI"
         checkpoint_dir = comfyui / "models" / "checkpoints"
@@ -130,6 +140,77 @@ class WorkflowToolTests(unittest.TestCase):
             spec.loader.exec_module(module)
 
             self.assertEqual(sorted(module.load_workflow(str(wrapped)).keys()), ["1"])
+
+    def test_api_exporter_rejects_non_workflow_json(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            not_workflow = root / "not_workflow.json"
+            not_workflow.write_text(json.dumps({"foo": "bar"}), encoding="utf-8")
+            completed = self.run_script_raw(
+                str(SCRIPTS / "api_exporter.py"),
+                str(not_workflow),
+                "--no-api",
+                "--allow-issues",
+                "--output-dir",
+                str(root / "client"),
+                "--json",
+            )
+
+        self.assertEqual(completed.returncode, 2, completed.stdout)
+        self.assertIn("Expected API-format ComfyUI workflow JSON", completed.stdout)
+
+    def test_batch_runner_allows_prompt_optional_upscale_jobs(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            plan = root / "batch.json"
+            plan.write_text(
+                json.dumps(
+                    {
+                        "defaults": {
+                            "family": "upscale",
+                            "template": str(ROOT / "references/comfyui-assistant-v1/workflows/upscale.json"),
+                            "model": "model.safetensors",
+                        },
+                        "jobs": [{"name": "up_1", "input_image": "input.png"}],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            report = self.run_script(
+                str(SCRIPTS / "batch_runner.py"),
+                str(plan),
+                "--output-dir",
+                str(root / "batch"),
+                "--dry-run",
+                "--json",
+            )
+
+        self.assertEqual(report["failed"], 0)
+        self.assertEqual(report["results"][0]["status"], "planned")
+        command = report["results"][0]["command"]
+        self.assertEqual(command[2], "--output-dir")
+        self.assertIn("--input-image", command)
+
+    def test_batch_runner_still_rejects_prompt_required_jobs(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            plan = root / "batch.json"
+            plan.write_text(
+                json.dumps({"defaults": {"family": "txt2img"}, "jobs": [{"name": "missing_prompt"}]}),
+                encoding="utf-8",
+            )
+            completed = self.run_script_raw(
+                str(SCRIPTS / "batch_runner.py"),
+                str(plan),
+                "--output-dir",
+                str(root / "batch"),
+                "--dry-run",
+                "--json",
+            )
+
+        self.assertEqual(completed.returncode, 1, completed.stdout)
+        report = json.loads(completed.stdout)
+        self.assertEqual(report["results"][0]["status"], "invalid")
 
 
 if __name__ == "__main__":
