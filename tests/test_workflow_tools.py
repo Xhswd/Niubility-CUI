@@ -302,5 +302,40 @@ class WorkflowToolTests(unittest.TestCase):
         self.assertNotIn("Traceback", completed.stdout)
 
 
+    def test_interaction_plan_auto_satisfies_checkpoints_from_inputs(self) -> None:
+        inputs = {
+            "family": "ecommerce_product",
+            "positive": "red sneaker",
+            "model": "sdxl.safetensors",
+        }
+        report = self.run_script(
+            str(SCRIPTS / "interaction_plan.py"),
+            "白底商品图",
+            "--inputs",
+            json.dumps(inputs),
+            "--json",
+        )
+
+        self.assertEqual(
+            report["auto_satisfied_states"],
+            ["task_type_confirmed", "inputs_collected", "model_workflow_selected"],
+        )
+        self.assertEqual(report["next_checkpoint"]["state"], "prompt_reviewed")
+        self.assertEqual(report["provided_inputs"], sorted(inputs.keys()))
+
+    def test_interaction_plan_inputs_combine_with_state(self) -> None:
+        report = self.run_script(
+            str(SCRIPTS / "interaction_plan.py"),
+            "生图 cat in studio",
+            "--state",
+            "task_type_confirmed",
+            "--inputs",
+            json.dumps({"positive": "cat in studio"}),
+            "--json",
+        )
+        self.assertEqual(report["completed_states"], ["task_type_confirmed"])
+        self.assertIn("inputs_collected", report["auto_satisfied_states"])
+        self.assertEqual(report["next_checkpoint"]["state"], "model_workflow_selected")
+
 if __name__ == "__main__":
     unittest.main()
