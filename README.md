@@ -1,59 +1,151 @@
-# ComfyUI Workflow Assistant Skill
+# Niubility-CUI
 
-This skill helps an assistant plan, inspect, prepare, repair, and run ComfyUI workflows with explicit user checkpoints before risky actions such as downloads, installs, overwrites, long runs, or batch production.
+> A ComfyUI workflow assistant designed for AI coding agents (Claude Code, Cursor, Codex CLI, Continue, etc.) — not a standalone CLI tool.
 
-## What It Provides
+**This repository is a Skill**, a folder of scripts plus a `SKILL.md` that an AI agent loads when the user asks for help with ComfyUI. The agent reads `SKILL.md`, decides which script to call, asks the user for missing inputs at the right checkpoints, and only then runs workflows / downloads models / edits files.
 
-- Interactive task routing for image, video, audio, 3D, workflow diagnosis, model management, batch, and API export work.
-- Capability scans for local ComfyUI installs, models, custom nodes, API status, and saved workflows.
-- Workflow analysis for API/UI JSON, missing nodes, missing models, unresolved placeholders, and broken links.
-- Template preparation for common parameters such as model, prompt, seed, sampler, size, LoRA, VAE, ControlNet, and input images.
-- Preflight reports that preview prepared templates before execution.
-- API client export for Python and JavaScript.
-- Batch execution helpers for repeated image jobs.
+中文说明：[README.zh-CN.md](README.zh-CN.md)
 
-## Common Commands
+---
 
-```bash
-python scripts/task_router.py "帮我检查这个 workflow 缺什么"
-python scripts/scan_capabilities.py --comfyui-path /path/to/ComfyUI
-python scripts/workflow_analyzer.py workflow_api.json --comfyui-path /path/to/ComfyUI
-python scripts/compat_recommender.py "生成白底商品图" --comfyui-path /path/to/ComfyUI
-python scripts/preflight_report.py "cat" --template references/comfyui-assistant-v1/workflows/txt2img.json --model model.safetensors --positive "cat"
-python scripts/image_job.py --family upscale --template references/comfyui-assistant-v1/workflows/upscale.json --model model.safetensors --input-image input.png
-python scripts/api_exporter.py workflow_api.json --language both --output-dir ./api-client
-```
+## What this skill does
 
-Use `--json` on the scripts when another tool needs stable machine-readable output.
+- **Route** a natural-language ComfyUI request ("生成白底商品图", "fix this broken workflow") to the right working mode.
+- **Scan** local ComfyUI for installed models, custom nodes, API status, and saved workflows.
+- **Analyze** workflow JSON for missing nodes, missing models, unresolved placeholders, and broken links.
+- **Prepare** workflow templates with prompts, models, seed, sampler, and size filled in.
+- **Run** the prepared workflow against a local ComfyUI API and download outputs.
+- **Repair** broken workflows with conservative patch suggestions and never overwrites originals by default.
+- **Batch** image jobs from a JSON plan with smoke-test and dry-run modes.
+- **Export** Python or JavaScript clients for calling a workflow programmatically.
 
-## Safety Model
+The full mode reference and interaction model live in [`SKILL.md`](SKILL.md).
 
-The skill is designed to ask for confirmation before:
+---
 
-- Running workflows or long batches.
-- Downloading models or custom nodes.
-- Installing or updating dependencies.
-- Modifying workflow files.
-- Overwriting user-owned artifacts.
-- Choosing among multiple valid workflow/model strategies.
+## Install
 
-Prepared or repaired workflows should be written as new files unless the user explicitly approves overwriting the original.
+Drop the repository into the place your AI coding agent looks for skills:
 
-## Development Checks
-
-Run the lightweight regression suite before pushing changes:
+### Claude Code
 
 ```bash
-python -m py_compile scripts/*.py
-python -m unittest discover -s tests
+mkdir -p ~/.claude/skills
+git clone https://github.com/Xhswd/Niubility-CUI ~/.claude/skills/niubility-cui
 ```
 
-The tests cover the highest-risk behavior:
+After cloning, Claude Code picks up the skill on next start; trigger it by mentioning ComfyUI (`"帮我用 ComfyUI 生成 X"`, `"check this workflow"`, etc.).
 
-- Template preflight analyzes the prepared workflow instead of raw placeholders.
-- Upscale jobs can prepare from an input image without requiring user prompt text.
-- Upscale recommendations match the bundled workflow's checkpoint dependency.
-- Exported Python clients unwrap `{"prompt": ...}` workflow payloads before submission.
-- API export and workflow patching reject non-workflow JSON instead of producing misleading files.
-- Batch dry runs report invalid jobs as failures.
-- Analyzer and preflight commands report malformed JSON without Python tracebacks.
+### Codex CLI / Continue / other agents
+
+The folder structure is self-contained. Point your agent's skill / instruction loader at this directory. The only entry the agent needs to read is `SKILL.md`.
+
+### Standalone (manual)
+
+You can also call the scripts directly. Every script supports `--help` and `--json`:
+
+```bash
+git clone https://github.com/Xhswd/Niubility-CUI
+cd Niubility-CUI
+python3 scripts/scan_capabilities.py --json
+```
+
+---
+
+## 5-minute quick start
+
+```bash
+# 1. Confirm the skill sees your local ComfyUI:
+python3 scripts/scan_capabilities.py
+
+# 2. Ask which models/workflows match a task:
+python3 scripts/compat_recommender.py "white-background product photo of a red sneaker"
+
+# 3. Build a runnable preflight report before doing anything destructive:
+python3 scripts/preflight_report.py \
+    "white-background product photo of a red sneaker" \
+    --template references/comfyui-assistant-v1/workflows/txt2img.json \
+    --model sd_xl_base_1.0.safetensors \
+    --positive "red sneaker, white background, studio lighting" \
+    --compact --json
+
+# 4. Submit the prepared workflow when you are happy:
+python3 scripts/workflow_runner.py prepared_workflow.json --download-dir ./outputs
+```
+
+When invoked through an AI agent, steps 1-4 happen automatically and pause at the checkpoints declared in `SKILL.md`.
+
+---
+
+## Configuration
+
+These environment variables are honored as defaults; CLI flags always win:
+
+| Variable | Used for | Default |
+|---|---|---|
+| `COMFYUI_BASE_URL` | ComfyUI API URL | `http://127.0.0.1:8188` |
+| `COMFYUI_PATH` | ComfyUI install root | autodetected (`~/ComfyUI`, `/workspace/ComfyUI`, `/opt/ComfyUI`, cwd) |
+
+---
+
+## Safety model
+
+This skill is meant to be **non-destructive by default**. The conventions:
+
+- **No remote API by default.** `--base-url` must resolve to `127.0.0.1`/`::1`/`localhost` unless `--allow-remote-api` is passed. This blocks SSRF / metadata-service probing when running unfamiliar batch plans.
+- **No file overwrite by default.** Workflow patches go to a new file; `workflow_patch.py` and `workflow_prepare.py` write to `--output`, never edit the original.
+- **No path traversal.** Output names with `..`, `/`, `\`, or absolute paths are rejected.
+- **No unbounded downloads.** `workflow_runner.py` caps each output file at `--max-download-bytes` (default 1 GiB) and streams to a `.part` file before atomic rename.
+- **Interaction checkpoints.** Before running a workflow, starting a batch, downloading a model, or installing a custom node, the agent is expected to surface the planned action and wait for user approval. See `## Interaction Model` and `## AI Calling Guide` in `SKILL.md`.
+
+---
+
+## Repo layout
+
+```
+SKILL.md                            # Entry point an AI agent reads
+README.md / README.zh-CN.md         # This file
+LICENSE                             # MIT
+scripts/                            # All the runnable helpers
+  task_router.py
+  interaction_plan.py
+  scan_capabilities.py
+  compat_recommender.py
+  preflight_report.py
+  workflow_analyzer.py
+  workflow_prepare.py
+  workflow_patch.py
+  workflow_runner.py
+  workflow_repair_plan.py
+  workflow_catalog.py
+  image_job.py
+  batch_runner.py
+  api_exporter.py
+  model_inventory.py
+  node_inventory.py
+  manager_helper.py
+  safe_base_url.py                  # Shared SSRF guard
+  workflow_io.py / report_style.py  # Internal helpers
+tests/                              # unittest suite for the highest-risk paths
+references/
+  modes/                            # Mode reference docs loaded on demand
+  comfyui-assistant-v1/             # Legacy v1 image-generation assistant
+                                    # (kept for txt2img/img2img/e-commerce flows)
+```
+
+---
+
+## Development checks
+
+```bash
+python3 -m py_compile scripts/*.py
+python3 -m unittest discover -s tests
+```
+
+The 15 tests cover the highest-risk behavior: path traversal rejection, family inference, JSON validation, compact preflight output, interaction_plan auto-skip, and graceful failure on malformed input.
+
+---
+
+## License
+
+[MIT](LICENSE).

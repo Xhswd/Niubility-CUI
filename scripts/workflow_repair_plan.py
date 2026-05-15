@@ -10,6 +10,7 @@ from typing import Any
 
 from manager_helper import build_report as build_manager_report
 from model_inventory import build_inventory, find_comfyui_path
+from safe_base_url import BaseUrlError, add_base_url_args, resolved_base_url
 from workflow_analyzer import analyze
 
 
@@ -188,7 +189,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("workflow", help="Workflow JSON to inspect")
     parser.add_argument("--comfyui-path", help="Path to ComfyUI root")
-    parser.add_argument("--base-url", default="http://127.0.0.1:8188")
+    add_base_url_args(parser)
     parser.add_argument("--timeout", type=float, default=2.0)
     parser.add_argument("--candidate-limit", type=int, default=5)
     parser.add_argument("--json", action="store_true")
@@ -198,8 +199,13 @@ def main() -> int:
     if not workflow_path.exists():
         print(f"Workflow not found: {workflow_path}")
         return 2
+    try:
+        base_url = resolved_base_url(args)
+    except BaseUrlError as exc:
+        print(str(exc))
+        return 2
     comfyui_path = find_comfyui_path(args.comfyui_path)
-    plan = build_plan(workflow_path, comfyui_path, args.base_url, args.timeout, args.candidate_limit)
+    plan = build_plan(workflow_path, comfyui_path, base_url, args.timeout, args.candidate_limit)
     if args.json:
         print(json.dumps(plan, indent=2, ensure_ascii=False))
     else:

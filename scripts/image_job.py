@@ -12,6 +12,7 @@ from typing import Any
 
 from model_inventory import build_inventory, find_comfyui_path
 from report_style import bullet, kv, section, title
+from safe_base_url import BaseUrlError, add_base_url_args, resolved_base_url
 from workflow_analyzer import analyze
 from workflow_catalog import collect_workflows
 
@@ -199,7 +200,7 @@ def main() -> int:
     parser.add_argument("--family", help="Workflow family, e.g. txt2img, img2img, ecommerce_product")
     parser.add_argument("--template", help="Explicit workflow template path")
     parser.add_argument("--comfyui-path", help="Path to ComfyUI root")
-    parser.add_argument("--base-url", default="http://127.0.0.1:8188")
+    add_base_url_args(parser)
     parser.add_argument("--output-dir", default="image_job_outputs")
     parser.add_argument("--name", default="image_job", help="Base name for generated files")
     parser.add_argument("--model", help="Checkpoint filename")
@@ -237,6 +238,13 @@ def main() -> int:
     if not positive:
         print("Provide a task text or --positive prompt.")
         return 2
+
+    try:
+        base_url = resolved_base_url(args)
+    except BaseUrlError as exc:
+        print(str(exc))
+        return 2
+    args.base_url = base_url
 
     comfyui_path = find_comfyui_path(args.comfyui_path)
     try:

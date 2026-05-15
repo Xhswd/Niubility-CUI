@@ -12,6 +12,7 @@ from typing import Any
 
 from model_inventory import build_inventory, find_comfyui_path
 from report_style import bullet, kv, section, title
+from safe_base_url import BaseUrlError, add_base_url_args, resolved_base_url
 
 
 MODEL_INPUT_MAP = {
@@ -420,7 +421,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("workflow", help="Path to workflow JSON")
     parser.add_argument("--comfyui-path", help="Path to ComfyUI root")
-    parser.add_argument("--base-url", default="http://127.0.0.1:8188", help="ComfyUI API base URL")
+    add_base_url_args(parser, help_text="ComfyUI API base URL.")
     parser.add_argument("--no-api", action="store_true", help="Do not query running ComfyUI API")
     parser.add_argument("--timeout", type=float, default=2.0, help="API timeout in seconds")
     parser.add_argument("--json", action="store_true", help="Print JSON")
@@ -431,12 +432,18 @@ def main() -> int:
         print(f"Workflow not found: {workflow_path}")
         return 2
 
+    try:
+        base_url = None if args.no_api else resolved_base_url(args)
+    except BaseUrlError as exc:
+        print(str(exc))
+        return 2
+
     comfyui_path = find_comfyui_path(args.comfyui_path)
     try:
         report = analyze(
             workflow_path=workflow_path,
             comfyui_path=comfyui_path,
-            base_url=None if args.no_api else args.base_url,
+            base_url=base_url,
             timeout=args.timeout,
         )
     except (OSError, json.JSONDecodeError) as exc:

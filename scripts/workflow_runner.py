@@ -12,6 +12,7 @@ import urllib.request
 from pathlib import Path
 from typing import Any
 
+from safe_base_url import BaseUrlError, add_base_url_args, resolved_base_url
 from workflow_io import load_api_workflow
 
 
@@ -192,7 +193,7 @@ def print_text(report: dict[str, Any]) -> None:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("workflow", help="Path to API-format ComfyUI workflow JSON")
-    parser.add_argument("--base-url", default="http://127.0.0.1:8188", help="ComfyUI API base URL")
+    add_base_url_args(parser, help_text="ComfyUI API base URL.")
     parser.add_argument("--client-id", default="comfyui-workflow-assistant")
     parser.add_argument("--timeout", type=float, default=600, help="Total wait timeout in seconds")
     parser.add_argument("--request-timeout", type=float, default=10, help="Single HTTP request timeout")
@@ -215,9 +216,15 @@ def main() -> int:
         return 2
 
     try:
+        base_url = resolved_base_url(args)
+    except BaseUrlError as exc:
+        print(str(exc))
+        return 2
+
+    try:
         workflow = load_api_workflow(workflow_path)
         submit = post_json(
-            f"{args.base_url.rstrip('/')}/prompt",
+            f"{base_url.rstrip('/')}/prompt",
             {"prompt": workflow, "client_id": args.client_id},
             timeout=args.request_timeout,
         )
@@ -228,7 +235,7 @@ def main() -> int:
     prompt_id = submit.get("prompt_id")
     report: dict[str, Any] = {
         "workflow": str(workflow_path),
-        "base_url": args.base_url,
+        "base_url": base_url,
         "prompt_id": prompt_id,
         "number": submit.get("number"),
         "node_errors": submit.get("node_errors", {}),
@@ -247,7 +254,7 @@ def main() -> int:
     if not args.no_wait:
         try:
             history_item = wait_for_history(
-                args.base_url,
+                base_url,
                 prompt_id,
                 timeout=args.timeout,
                 request_timeout=args.request_timeout,
@@ -255,7 +262,7 @@ def main() -> int:
             )
             report["status"] = history_item.get("status", {}).get("status_str", "completed")
             report["history"] = history_item
-            report["outputs"] = collect_outputs(args.base_url, history_item)
+            report["outputs"] = collect_outputs(base_url, history_item)
             report["execution_errors"] = history_error_messages(history_item)
             if args.download_dir:
                 report["downloaded"] = download_outputs(

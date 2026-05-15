@@ -9,6 +9,7 @@ from pathlib import Path
 from textwrap import dedent
 
 from model_inventory import find_comfyui_path
+from safe_base_url import BaseUrlError, add_base_url_args, resolved_base_url
 from workflow_analyzer import analyze
 from workflow_io import load_api_workflow
 
@@ -158,7 +159,7 @@ def main() -> int:
     parser.add_argument("--language", choices=["python", "javascript", "both"], default="both")
     parser.add_argument("--output-dir", default="comfyui_api_export")
     parser.add_argument("--comfyui-path", help="Path to ComfyUI root for model validation")
-    parser.add_argument("--base-url", default="http://127.0.0.1:8188")
+    add_base_url_args(parser)
     parser.add_argument("--no-api", action="store_true", help="Do not query running ComfyUI for node validation")
     parser.add_argument("--allow-issues", action="store_true", help="Generate clients even if analysis reports blockers")
     parser.add_argument("--json", action="store_true")
@@ -174,11 +175,20 @@ def main() -> int:
         print(f"Workflow validation failed: {exc}")
         return 2
 
+    if args.no_api:
+        base_url = None
+    else:
+        try:
+            base_url = resolved_base_url(args)
+        except BaseUrlError as exc:
+            print(str(exc))
+            return 2
+
     comfyui_path = find_comfyui_path(args.comfyui_path)
     analysis = analyze(
         workflow_path=workflow_path,
         comfyui_path=comfyui_path,
-        base_url=None if args.no_api else args.base_url,
+        base_url=base_url,
         timeout=2.0,
     )
     blockers = [

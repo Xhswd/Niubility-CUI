@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from image_job import PROMPT_OPTIONAL_FAMILIES, choose_family, validate_output_name
+from safe_base_url import BaseUrlError, validate_base_url
 
 
 def load_plan(path: Path) -> dict[str, Any]:
@@ -131,6 +132,11 @@ def main() -> int:
     parser.add_argument("--no-wait", action="store_true", help="Submit and return immediately when --run is set")
     parser.add_argument("--stop-on-error", action="store_true")
     parser.add_argument("--json", action="store_true")
+    parser.add_argument(
+        "--allow-remote-api",
+        action="store_true",
+        help="Allow base_url values in the plan to point at non-loopback hosts.",
+    )
     args = parser.parse_args()
 
     plan_path = Path(args.plan).expanduser().resolve()
@@ -146,6 +152,23 @@ def main() -> int:
     if not isinstance(defaults, dict):
         print("Batch plan defaults must be an object.")
         return 2
+
+    base_url_default = defaults.get("base_url")
+    if base_url_default is not None:
+        try:
+            validate_base_url(base_url_default, allow_remote=args.allow_remote_api)
+        except BaseUrlError as exc:
+            print(f"Batch plan defaults.base_url rejected: {exc}")
+            return 2
+    for index, job in enumerate(plan["jobs"]):
+        job_base_url = job.get("base_url") if isinstance(job, dict) else None
+        if job_base_url is None:
+            continue
+        try:
+            validate_base_url(job_base_url, allow_remote=args.allow_remote_api)
+        except BaseUrlError as exc:
+            print(f"Batch plan jobs[{index}].base_url rejected: {exc}")
+            return 2
 
     selected_jobs = plan["jobs"][:1] if args.smoke_test else plan["jobs"]
     results = []

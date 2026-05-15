@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from model_inventory import find_comfyui_path
+from safe_base_url import BaseUrlError, add_base_url_args, resolved_base_url
 from workflow_analyzer import load_workflow, normalize_nodes
 
 
@@ -108,10 +109,16 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--comfyui-path", help="Path to ComfyUI root")
     parser.add_argument("--workflow", help="Optional workflow JSON to compare against running node classes")
-    parser.add_argument("--base-url", default="http://127.0.0.1:8188", help="ComfyUI API base URL")
+    add_base_url_args(parser, help_text="ComfyUI API base URL.")
     parser.add_argument("--timeout", type=float, default=2.0, help="HTTP timeout in seconds")
     parser.add_argument("--json", action="store_true", help="Print JSON")
     args = parser.parse_args()
+
+    try:
+        base_url = resolved_base_url(args)
+    except BaseUrlError as exc:
+        print(str(exc))
+        return 2
 
     comfyui_path = find_comfyui_path(args.comfyui_path)
     workflow_path = Path(args.workflow).expanduser().resolve() if args.workflow else None
@@ -119,7 +126,7 @@ def main() -> int:
         print(f"Workflow not found: {workflow_path}")
         return 2
 
-    report = build_report(comfyui_path, workflow_path, args.base_url, args.timeout)
+    report = build_report(comfyui_path, workflow_path, base_url, args.timeout)
     if args.json:
         print(json.dumps(report, indent=2, ensure_ascii=False))
     else:

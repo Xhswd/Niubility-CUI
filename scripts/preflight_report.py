@@ -12,6 +12,7 @@ from typing import Any
 from image_job import choose_family, default_positive_for_family
 from model_inventory import find_comfyui_path
 from report_style import bullet, kv, section, state, title
+from safe_base_url import BaseUrlError, add_base_url_args, resolved_base_url
 from workflow_analyzer import analyze, analyze_workflow
 from workflow_catalog import inspect_workflow
 from workflow_prepare import load_workflow as load_api_workflow, prepare as prepare_workflow
@@ -271,7 +272,7 @@ def main() -> int:
     parser.add_argument("--workflow", help="Prepared workflow JSON")
     parser.add_argument("--template", help="Template workflow JSON")
     parser.add_argument("--comfyui-path", help="Path to ComfyUI root")
-    parser.add_argument("--base-url", default="http://127.0.0.1:8188")
+    add_base_url_args(parser)
     parser.add_argument("--no-api", action="store_true")
     parser.add_argument("--timeout", type=float, default=2.0)
     parser.add_argument("--model")
@@ -303,6 +304,13 @@ def main() -> int:
         help="Trim the report to status, blockers, missing inputs, and a short analysis summary.",
     )
     args = parser.parse_args()
+
+    if not args.no_api:
+        try:
+            args.base_url = resolved_base_url(args)
+        except BaseUrlError as exc:
+            print(str(exc))
+            return 2
 
     try:
         report = build_report(args)
