@@ -42,6 +42,15 @@ FAMILY_ALIASES = {
 PROMPT_OPTIONAL_FAMILIES = {"upscale"}
 
 
+def validate_output_name(name: str) -> str:
+    if not name:
+        raise ValueError("Output name must not be empty.")
+    path = Path(name)
+    if path.is_absolute() or name in {".", ".."} or "/" in name or "\\" in name or ".." in path.parts:
+        raise ValueError("Output name must be a plain filename without path separators.")
+    return name
+
+
 def choose_family(task: str, requested: str | None) -> str:
     if requested:
         return FAMILY_ALIASES.get(requested.lower(), requested)
@@ -231,6 +240,7 @@ def main() -> int:
 
     comfyui_path = find_comfyui_path(args.comfyui_path)
     try:
+        output_name = validate_output_name(args.name)
         template = choose_template(family, args.template, comfyui_path)
         model = choose_model(comfyui_path, args.model)
     except (FileNotFoundError, ValueError) as exc:
@@ -239,8 +249,8 @@ def main() -> int:
 
     output_dir = Path(args.output_dir).expanduser().resolve()
     output_dir.mkdir(parents=True, exist_ok=True)
-    ready_path = output_dir / f"{args.name}.workflow.json"
-    run_report = output_dir / f"{args.name}.run.json"
+    ready_path = output_dir / f"{output_name}.workflow.json"
+    run_report = output_dir / f"{output_name}.run.json"
 
     prepare_code, prepare_output = prepare_workflow(args, template, model, ready_path)
     if prepare_code != 0:

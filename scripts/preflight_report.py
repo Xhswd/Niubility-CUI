@@ -13,6 +13,7 @@ from image_job import choose_family, default_positive_for_family
 from model_inventory import find_comfyui_path
 from report_style import bullet, kv, section, state, title
 from workflow_analyzer import analyze, analyze_workflow
+from workflow_catalog import inspect_workflow
 from workflow_prepare import load_workflow as load_api_workflow, prepare as prepare_workflow
 
 
@@ -44,6 +45,19 @@ def infer_workflow_path(args: argparse.Namespace) -> Path | None:
     if not path.exists():
         raise FileNotFoundError(f"Workflow/template not found: {path}")
     return path
+
+
+def infer_family(args: argparse.Namespace, workflow_path: Path | None) -> str:
+    task = " ".join(args.task).strip()
+    if args.family:
+        return choose_family(task, args.family)
+    if task:
+        return choose_family(task, None)
+    if args.template and workflow_path:
+        inspected = inspect_workflow(workflow_path, "template")
+        if inspected["ok"] and inspected["family"] != "unknown":
+            return inspected["family"]
+    return choose_family(args.positive or args.prompt or "", None)
 
 
 def prepare_args_for_template(args: argparse.Namespace, family: str) -> SimpleNamespace:
@@ -95,9 +109,9 @@ def analyze_preflight_workflow(
 
 def build_report(args: argparse.Namespace) -> dict[str, Any]:
     task = " ".join(args.task).strip()
-    family = choose_family(task, args.family)
     comfyui_path = find_comfyui_path(args.comfyui_path)
     workflow_path = infer_workflow_path(args)
+    family = infer_family(args, workflow_path)
 
     analysis = None
     blockers: list[dict[str, Any]] = []

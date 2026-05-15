@@ -10,7 +10,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from image_job import PROMPT_OPTIONAL_FAMILIES, choose_family
+from image_job import PROMPT_OPTIONAL_FAMILIES, choose_family, validate_output_name
 
 
 def load_plan(path: Path) -> dict[str, Any]:
@@ -40,7 +40,7 @@ def command_for_job(
     family = choose_family(str(task or ""), merged.get("family"))
     if not task and family not in PROMPT_OPTIONAL_FAMILIES:
         raise ValueError(f"Job {index} needs task, prompt, or positive.")
-    name = job.get("name") or f"job_{index:04d}"
+    name = validate_output_name(str(job.get("name") or f"job_{index:04d}"))
     command = [
         sys.executable,
         str(Path(__file__).resolve().parent / "image_job.py"),

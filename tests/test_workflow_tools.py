@@ -66,6 +66,28 @@ class WorkflowToolTests(unittest.TestCase):
         self.assertEqual(report["blockers"], [])
         self.assertEqual(report["analysis"]["string_placeholders"], [])
 
+    def test_preflight_infers_family_from_template_without_task(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            comfyui = self.fake_comfyui(Path(tmp))
+            report = self.run_script(
+                str(SCRIPTS / "preflight_report.py"),
+                "--template",
+                str(ROOT / "references/comfyui-assistant-v1/workflows/upscale.json"),
+                "--comfyui-path",
+                str(comfyui),
+                "--model",
+                "model.safetensors",
+                "--input-image",
+                "input.png",
+                "--no-api",
+                "--json",
+            )
+
+        self.assertEqual(report["family"], "upscale")
+        self.assertTrue(report["can_save"])
+        self.assertEqual(report["missing_user_inputs"], [])
+        self.assertEqual(report["analysis"]["string_placeholders"], [])
+
     def test_image_job_upscale_does_not_require_user_prompt(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -93,6 +115,33 @@ class WorkflowToolTests(unittest.TestCase):
         self.assertTrue(report["can_save"])
         self.assertEqual(workflow["6"]["inputs"]["text"], "high quality, sharp, detailed image")
         self.assertEqual(workflow["11"]["inputs"]["image"], "input.png")
+
+    def test_image_job_rejects_path_traversal_output_name(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            comfyui = self.fake_comfyui(root)
+            completed = self.run_script_raw(
+                str(SCRIPTS / "image_job.py"),
+                "--family",
+                "upscale",
+                "--template",
+                str(ROOT / "references/comfyui-assistant-v1/workflows/upscale.json"),
+                "--comfyui-path",
+                str(comfyui),
+                "--model",
+                "model.safetensors",
+                "--input-image",
+                "input.png",
+                "--output-dir",
+                str(root / "job"),
+                "--name",
+                "../escaped",
+                "--json",
+            )
+
+        self.assertEqual(completed.returncode, 2, completed.stdout)
+        self.assertIn("plain filename", completed.stdout)
+        self.assertFalse((root / "escaped.workflow.json").exists())
 
     def test_compat_recommender_upscale_matches_bundled_template(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
