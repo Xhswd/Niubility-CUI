@@ -220,7 +220,14 @@ def main() -> int:
 
     comfyui_path = find_comfyui_path(args.comfyui_path)
     if not comfyui_path:
-        print("ComfyUI path not found. Pass --comfyui-path or set COMFYUI_PATH.", flush=True)
+        print(
+            "ComfyUI path not found.\n"
+            "Looked in: $COMFYUI_PATH, ./ComfyUI, ~/ComfyUI, "
+            "~/Hogen/code/ComfyUI, /workspace/ComfyUI, /opt/ComfyUI.\n"
+            "Next steps: pass --comfyui-path /path/to/ComfyUI, or set "
+            "COMFYUI_PATH=/path/to/ComfyUI before re-running.",
+            flush=True,
+        )
         return 2
 
     report = build_inventory(comfyui_path, max_depth=args.max_depth)

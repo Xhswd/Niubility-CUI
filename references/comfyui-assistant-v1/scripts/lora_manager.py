@@ -177,7 +177,7 @@ def search_loras(keyword, mirror="hf-mirror", limit=5):
         return []
 
 
-def download_lora(repo, filename=None, output_dir=None, mirror="hf-mirror"):
+def download_lora(repo, filename=None, output_dir=None, mirror="hf-mirror", max_bytes=None):
     """Download a LoRA model from HuggingFace."""
     mirror_url = MIRRORS.get(mirror, MIRRORS["hf-mirror"])
 
@@ -226,6 +226,11 @@ def download_lora(repo, filename=None, output_dir=None, mirror="hf-mirror"):
             env["HF_ENDPOINT"] = "https://hf-mirror.com"
 
         cmd = ["huggingface-cli", "download", repo, filename, "--local-dir", str(output_dir)]
+        if max_bytes is not None:
+            print(
+                "Note: huggingface-cli does not enforce a download cap directly; "
+                "rely on disk quota/ulimit as a hard backstop."
+            )
         try:
             result = subprocess.run(cmd, env=env, check=False)
             if result.returncode == 0:
@@ -238,10 +243,16 @@ def download_lora(repo, filename=None, output_dir=None, mirror="hf-mirror"):
         download_url = f"{mirror_url}/{repo}/resolve/main/{filename}"
         out_path.parent.mkdir(parents=True, exist_ok=True)
 
-        for tool, cmd_base in [
-            ("wget", ["wget", "-c", "-q", "--show-progress", download_url, "-O", str(out_path)]),
-            ("curl", ["curl", "-L", "-C", "-", "-o", str(out_path), download_url]),
-        ]:
+        wget_cmd = ["wget", "-c", "-q", "--show-progress"]
+        if max_bytes is not None:
+            wget_cmd.extend(["--quota", str(max_bytes)])
+        wget_cmd.extend([download_url, "-O", str(out_path)])
+        curl_cmd = ["curl", "-L", "-C", "-"]
+        if max_bytes is not None:
+            curl_cmd.extend(["--max-filesize", str(max_bytes)])
+        curl_cmd.extend(["-o", str(out_path), download_url])
+
+        for tool, cmd_base in [("wget", wget_cmd), ("curl", curl_cmd)]:
             try:
                 result = subprocess.run(cmd_base, check=False)
                 if result.returncode == 0:
@@ -300,6 +311,12 @@ def main():
     dl_parser.add_argument("--filename", help="Specific filename in repo")
     dl_parser.add_argument("--output", required=True, help="Output directory (ComfyUI/models/loras/)")
     dl_parser.add_argument("--mirror", default="hf-mirror", choices=list(MIRRORS.keys()))
+    dl_parser.add_argument(
+        "--max-bytes",
+        type=int,
+        default=2 * 1024 * 1024 * 1024,
+        help="Per-file download cap in bytes (default 2 GiB).",
+    )
 
     # info - Get info about a specific LoRA
     info_parser = subparsers.add_parser("info", help="Get info about an installed LoRA")
@@ -311,6 +328,12 @@ def main():
     install_parser.add_argument("--preset", required=True, help="Preset ID (from presets command)")
     install_parser.add_argument("--output", required=True, help="Output directory")
     install_parser.add_argument("--mirror", default="hf-mirror", choices=list(MIRRORS.keys()))
+    install_parser.add_argument(
+        "--max-bytes",
+        type=int,
+        default=2 * 1024 * 1024 * 1024,
+        help="Per-file download cap in bytes (default 2 GiB).",
+    )
 
     args = parser.parse_args()
 
@@ -359,6 +382,7 @@ def main():
             filename=args.filename,
             output_dir=args.output,
             mirror=args.mirror,
+            max_bytes=args.max_bytes,
         )
         if not success:
             sys.exit(1)
@@ -388,6 +412,7 @@ def main():
             filename=preset.get("file"),
             output_dir=args.output,
             mirror=args.mirror,
+            max_bytes=args.max_bytes,
         )
         if success:
             print(f"\nRecommended strength: {preset['strength']}")

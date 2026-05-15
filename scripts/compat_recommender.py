@@ -126,7 +126,13 @@ def collect_workflow_candidates(
 
 def missing_requirements(inventory: dict[str, Any] | None, family: str) -> list[dict[str, Any]]:
     if not inventory:
-        return [{"type": "comfyui_path", "message": "ComfyUI path was not found; model availability is unknown."}]
+        return [{
+            "type": "comfyui_path",
+            "message": (
+                "ComfyUI path was not found; model availability is unknown. "
+                "Pass --comfyui-path /path/to/ComfyUI or set the COMFYUI_PATH env var."
+            ),
+        }]
     requirements = FAMILY_REQUIREMENTS.get(family, FAMILY_REQUIREMENTS["txt2img"])
     missing = []
     for category in requirements["models"]:

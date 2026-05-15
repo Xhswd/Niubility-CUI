@@ -90,7 +90,12 @@ def choose_template(family: str, explicit_template: str | None, comfyui_path: Pa
     matches = [item for item in workflows if item["family"] == family and item["ok"]]
     if not matches:
         available = sorted({item["family"] for item in workflows if item["ok"]})
-        raise ValueError(f"No workflow template found for family {family!r}. Available: {', '.join(available)}")
+        available_msg = ", ".join(available) if available else "(none)"
+        raise ValueError(
+            f"No workflow template found for family {family!r}. Available: {available_msg}. "
+            f"Next steps: pass --template path/to/workflow.json, or use one of the bundled "
+            f"families: references/comfyui-assistant-v1/workflows/*.json."
+        )
     return Path(matches[0]["path"])
 
 
@@ -98,12 +103,21 @@ def choose_model(comfyui_path: Path | None, requested: str | None) -> str:
     if requested:
         return requested
     if not comfyui_path:
-        raise ValueError("No model provided and ComfyUI path was not found.")
+        raise ValueError(
+            "No model provided and ComfyUI path was not found. "
+            "Next steps: pass --comfyui-path /path/to/ComfyUI, set COMFYUI_PATH, "
+            "or specify --model <filename> directly."
+        )
     inventory = build_inventory(comfyui_path, max_depth=5)
     checkpoints = inventory["categories"].get("checkpoints", {}).get("files", [])
     checkpoints = [item for item in checkpoints if not item.get("suspicious")]
     if not checkpoints:
-        raise ValueError("No usable checkpoint models found. Pass --model explicitly.")
+        raise ValueError(
+            "No usable checkpoint models found under models/checkpoints/. "
+            "Next steps: drop a .safetensors checkpoint into your ComfyUI "
+            "models/checkpoints folder, or pass --model <filename> to use a "
+            "specific file from another category."
+        )
     preferred = sorted(
         checkpoints,
         key=lambda item: (

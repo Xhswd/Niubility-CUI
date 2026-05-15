@@ -136,7 +136,10 @@ def search_hf_file(repo, filename, mirror_url):
         return None
 
 
-def download_with_hf_cli(repo, filename, output_dir, mirror_url):
+DOWNLOAD_CHUNK_SIZE = 1024 * 1024
+
+
+def download_with_hf_cli(repo, filename, output_dir, mirror_url, max_bytes=None):
     env = os.environ.copy()
     if "hf-mirror" in mirror_url:
         env["HF_ENDPOINT"] = "https://hf-mirror.com"
@@ -148,6 +151,10 @@ def download_with_hf_cli(repo, filename, output_dir, mirror_url):
 
     print(f"使用 huggingface-cli 下载...")
     print(f"命令: {' '.join(cmd)}")
+    if max_bytes is not None:
+        print(
+            f"提示: huggingface-cli 不支持直接上限；最终大小依赖运行环境（disk quota / ulimit）。"
+        )
 
     try:
         result = subprocess.run(cmd, env=env, check=False)
@@ -158,12 +165,15 @@ def download_with_hf_cli(repo, filename, output_dir, mirror_url):
     return False
 
 
-def download_with_wget(url, output_path):
+def download_with_wget(url, output_path, max_bytes=None):
     print(f"使用 wget 下载...")
     print(f"URL: {url}")
     print(f"输出: {output_path}")
 
-    cmd = ["wget", "-c", "-q", "--show-progress", url, "-O", output_path]
+    cmd = ["wget", "-c", "-q", "--show-progress"]
+    if max_bytes is not None:
+        cmd.extend(["--quota", str(max_bytes)])
+    cmd.extend([url, "-O", output_path])
     try:
         result = subprocess.run(cmd, check=False)
         return result.returncode == 0
@@ -171,12 +181,15 @@ def download_with_wget(url, output_path):
         return False
 
 
-def download_with_curl(url, output_path):
+def download_with_curl(url, output_path, max_bytes=None):
     print(f"使用 curl 下载...")
     print(f"URL: {url}")
     print(f"输出: {output_path}")
 
-    cmd = ["curl", "-L", "-C", "-", "-o", output_path, url]
+    cmd = ["curl", "-L", "-C", "-"]
+    if max_bytes is not None:
+        cmd.extend(["--max-filesize", str(max_bytes)])
+    cmd.extend(["-o", output_path, url])
     try:
         result = subprocess.run(cmd, check=False)
         return result.returncode == 0
@@ -184,25 +197,43 @@ def download_with_curl(url, output_path):
         return False
 
 
-def download_with_python(url, output_path):
+def download_with_python(url, output_path, max_bytes=None):
     print(f"使用 Python 下载...")
     print(f"URL: {url}")
     print(f"输出: {output_path}")
 
+    tmp_path = Path(output_path).with_suffix(Path(output_path).suffix + ".part")
+    total = 0
     try:
-        urllib.request.urlretrieve(url, output_path)
+        with urllib.request.urlopen(url, timeout=60) as response, tmp_path.open("wb") as handle:
+            while True:
+                chunk = response.read(DOWNLOAD_CHUNK_SIZE)
+                if not chunk:
+                    break
+                total += len(chunk)
+                if max_bytes is not None and total > max_bytes:
+                    raise OSError(
+                        f"下载超过上限 max_bytes={max_bytes}: {url}"
+                    )
+                handle.write(chunk)
+        tmp_path.replace(output_path)
         return True
     except Exception as e:
         print(f"下载失败: {e}", file=sys.stderr)
+        if tmp_path.exists():
+            try:
+                tmp_path.unlink()
+            except OSError:
+                pass
         return False
 
 
-def download_file(url, output_path):
-    if download_with_wget(url, output_path):
+def download_file(url, output_path, max_bytes=None):
+    if download_with_wget(url, output_path, max_bytes=max_bytes):
         return True
-    if download_with_curl(url, output_path):
+    if download_with_curl(url, output_path, max_bytes=max_bytes):
         return True
-    if download_with_python(url, output_path):
+    if download_with_python(url, output_path, max_bytes=max_bytes):
         return True
     return False
 
@@ -214,6 +245,12 @@ def main():
     parser.add_argument("--output", required=True, help="Output directory")
     parser.add_argument("--type", default=None, choices=list(MODEL_TYPE_DIRS.keys()), help="Model type")
     parser.add_argument("--filename", default=None, help="Specific filename in repo")
+    parser.add_argument(
+        "--max-bytes",
+        type=int,
+        default=5 * 1024 * 1024 * 1024,
+        help="Per-file download cap in bytes (default 5 GiB). Honored by wget/curl/urllib paths; huggingface-cli is best-effort.",
+    )
 
     args = parser.parse_args()
     mirror_url = MIRRORS[args.mirror]
@@ -240,21 +277,26 @@ def main():
 
         # Handle multi-file models (list of filenames)
         if isinstance(filename, list):
-            print(f"多文件模型，共 {len(filename)} 个文件")
-            if download_with_hf_cli(repo, None, str(output_dir), mirror_url):
-                print(f"\n✓ 下载完成: {output_dir}")
-                sys.exit(0)
-            # Fallback: download each file
+            # Validate every filename before invoking any downloader to avoid
+            # path-traversal via repo metadata that contains "..".
+            validated_targets = []
             for fn in filename:
-                download_url = f"{mirror_url}/{repo}/resolve/main/{fn}"
                 try:
-                    out_path = safe_output_path(output_dir, fn)
+                    validated_targets.append((fn, safe_output_path(output_dir, fn)))
                 except ValueError as e:
                     print(str(e), file=sys.stderr)
                     sys.exit(1)
+
+            print(f"多文件模型，共 {len(filename)} 个文件")
+            if download_with_hf_cli(repo, None, str(output_dir), mirror_url, max_bytes=args.max_bytes):
+                print(f"\n✓ 下载完成: {output_dir}")
+                sys.exit(0)
+            # Fallback: download each file
+            for fn, out_path in validated_targets:
+                download_url = f"{mirror_url}/{repo}/resolve/main/{fn}"
                 out_path.parent.mkdir(parents=True, exist_ok=True)
                 print(f"下载: {fn}")
-                if not download_file(download_url, str(out_path)):
+                if not download_file(download_url, str(out_path), max_bytes=args.max_bytes):
                     print(f"\n✗ 下载失败: {fn}", file=sys.stderr)
                     sys.exit(1)
             print(f"\n✓ 下载完成: {output_dir}")
@@ -263,20 +305,22 @@ def main():
         print(f"文件: {filename}")
         print(f"类型: {model_type}")
 
-        if download_with_hf_cli(repo, filename, str(output_dir), mirror_url):
-            print(f"\n✓ 下载完成: {output_dir}")
-            sys.exit(0)
-
-        download_url = f"{mirror_url}/{repo}/resolve/main/{filename}"
-        # Preserve subdirectory structure from repo
+        # Validate the filename first so a malicious repo cannot escape
+        # output_dir via huggingface-cli before we ever see the path.
         try:
             out_path = safe_output_path(output_dir, filename)
         except ValueError as e:
             print(str(e), file=sys.stderr)
             sys.exit(1)
+
+        if download_with_hf_cli(repo, filename, str(output_dir), mirror_url, max_bytes=args.max_bytes):
+            print(f"\n✓ 下载完成: {output_dir}")
+            sys.exit(0)
+
+        download_url = f"{mirror_url}/{repo}/resolve/main/{filename}"
         out_path.parent.mkdir(parents=True, exist_ok=True)
 
-        if download_file(download_url, str(out_path)):
+        if download_file(download_url, str(out_path), max_bytes=args.max_bytes):
             print(f"\n✓ 下载完成: {out_path}")
         else:
             print(f"\n✗ 下载失败", file=sys.stderr)

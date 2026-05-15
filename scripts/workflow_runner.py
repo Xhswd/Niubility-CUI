@@ -96,6 +96,32 @@ def history_error_messages(history_item: dict[str, Any]) -> list[dict[str, Any]]
 DOWNLOAD_CHUNK_SIZE = 1024 * 1024
 
 
+def _safe_local_name(filename: str, subfolder: str | None) -> str:
+    """Build a local filename that keeps subfolder context without path traversal."""
+    base = Path(filename).name
+    if not subfolder:
+        return base
+    safe_sub = subfolder.replace("\\", "/").strip("/")
+    safe_sub = safe_sub.replace("..", "_")
+    safe_sub = safe_sub.replace("/", "_")
+    if not safe_sub:
+        return base
+    return f"{safe_sub}_{base}"
+
+
+def _unique_target(output_dir: Path, name: str) -> Path:
+    target = output_dir / name
+    if not target.exists():
+        return target
+    stem = target.stem
+    suffix = target.suffix
+    for counter in range(1, 1000):
+        candidate = output_dir / f"{stem}_{counter}{suffix}"
+        if not candidate.exists():
+            return candidate
+    raise OSError(f"Could not find a unique filename for {name} after 1000 attempts.")
+
+
 def download_outputs(
     outputs: list[dict[str, Any]],
     output_dir: Path,
@@ -109,7 +135,8 @@ def download_outputs(
         filename = item.get("filename")
         if not url or not filename:
             continue
-        target = output_dir / Path(filename).name
+        local_name = _safe_local_name(filename, item.get("subfolder"))
+        target = _unique_target(output_dir, local_name)
         total = 0
         tmp = target.with_suffix(target.suffix + ".part")
         try:

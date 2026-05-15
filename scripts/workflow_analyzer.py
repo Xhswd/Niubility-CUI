@@ -352,7 +352,10 @@ def analyze_workflow(
             {
                 "severity": "warning",
                 "type": "no_model_inventory",
-                "message": "ComfyUI path was not found, so model references could not be verified.",
+                "message": (
+                    "ComfyUI path was not found, so model references could not be verified. "
+                    "Pass --comfyui-path /path/to/ComfyUI or set COMFYUI_PATH."
+                ),
             }
         )
 
