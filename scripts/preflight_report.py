@@ -53,8 +53,9 @@ def infer_family(args: argparse.Namespace, workflow_path: Path | None) -> str:
         return choose_family(task, args.family)
     if task:
         return choose_family(task, None)
-    if args.template and workflow_path:
-        inspected = inspect_workflow(workflow_path, "template")
+    if workflow_path:
+        source = "template" if args.template else "workflow"
+        inspected = inspect_workflow(workflow_path, source)
         if inspected["ok"] and inspected["family"] != "unknown":
             return inspected["family"]
     return choose_family(args.positive or args.prompt or "", None)

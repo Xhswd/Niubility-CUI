@@ -54,16 +54,24 @@ def is_placeholder(value: str) -> bool:
     )
 
 
-def fetch_object_info(base_url: str, timeout: float) -> set[str] | None:
+def fetch_object_info(
+    base_url: str, timeout: float
+) -> tuple[set[str] | None, str | None]:
     url = base_url.rstrip("/") + "/object_info"
     try:
         with urllib.request.urlopen(url, timeout=timeout) as response:
             payload = json.loads(response.read().decode("utf-8"))
-        if isinstance(payload, dict):
-            return set(payload.keys())
-    except (urllib.error.URLError, TimeoutError, json.JSONDecodeError, OSError):
-        return None
-    return None
+    except urllib.error.HTTPError as exc:
+        return None, f"http_error: HTTP {exc.code} from /object_info"
+    except (urllib.error.URLError, TimeoutError) as exc:
+        return None, f"connect_failed: {exc}"
+    except json.JSONDecodeError as exc:
+        return None, f"invalid_json: {exc}"
+    except OSError as exc:
+        return None, f"connect_failed: {exc}"
+    if not isinstance(payload, dict):
+        return None, "invalid_payload: /object_info did not return a JSON object"
+    return set(payload.keys()), None
 
 
 def load_workflow(path: Path) -> Any:
@@ -252,7 +260,10 @@ def analyze_workflow(
     workflow_format, nodes = normalize_nodes(workflow)
     node_classes = sorted({node["class_type"] for node in nodes if node.get("class_type")})
 
-    available_nodes = fetch_object_info(base_url, timeout) if base_url else None
+    available_nodes: set[str] | None = None
+    api_error: str | None = None
+    if base_url:
+        available_nodes, api_error = fetch_object_info(base_url, timeout)
     missing_nodes = []
     if available_nodes is not None:
         missing_nodes = [node_class for node_class in node_classes if node_class not in available_nodes]
@@ -323,11 +334,16 @@ def analyze_workflow(
             }
         )
     if available_nodes is None and base_url:
+        detail = api_error or "unknown error"
         findings.append(
             {
                 "severity": "warning",
                 "type": "api_unreachable",
-                "message": "ComfyUI API was not reachable, so missing custom nodes could not be verified.",
+                "message": (
+                    "ComfyUI API was not reachable, so missing custom nodes could not be verified."
+                    f" Detail: {detail}"
+                ),
+                "detail": detail,
             }
         )
     if inventory is None:

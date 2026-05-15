@@ -41,6 +41,14 @@ FAMILY_REQUIREMENTS = {
     "ecommerce_model": {"models": ("checkpoints",), "inputs": ("garment/model prompt or image",)},
     "ecommerce_background_replace": {"models": ("checkpoints",), "inputs": ("source image", "background intent")},
     "ecommerce_tryon": {"models": ("checkpoints",), "inputs": ("garment image", "model image or model prompt")},
+    "video": {
+        "models": ("diffusion_models", "checkpoints"),
+        "inputs": ("prompt or source image", "duration", "aspect ratio"),
+    },
+    "audio": {
+        "models": ("audio_encoders",),
+        "inputs": ("prompt or source audio", "duration", "output format"),
+    },
 }
 
 TASK_KEYWORDS = (
