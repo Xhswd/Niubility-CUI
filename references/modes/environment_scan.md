@@ -6,7 +6,7 @@ Use this mode when the user asks what their ComfyUI can do, before choosing loca
 
 1. Locate ComfyUI.
    - Prefer an explicit path from the user.
-   - Otherwise use `COMFYUI_PATH`, current directory, `~/ComfyUI`, `~/Hogen/code/ComfyUI`, `/workspace/ComfyUI`, and `/opt/ComfyUI`.
+   - Otherwise use `COMFYUI_PATH`, current directory, `~/ComfyUI`, `/workspace/ComfyUI`, and `/opt/ComfyUI`.
 2. Run:
 
    ```bash

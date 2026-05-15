@@ -65,7 +65,6 @@ def find_comfyui_path(explicit: str | None) -> Path | None:
         [
             Path.cwd(),
             Path.home() / "ComfyUI",
-            Path.home() / "Hogen" / "code" / "ComfyUI",
             Path("/workspace/ComfyUI"),
             Path("/opt/ComfyUI"),
         ]
@@ -223,7 +222,7 @@ def main() -> int:
         print(
             "ComfyUI path not found.\n"
             "Looked in: $COMFYUI_PATH, ./ComfyUI, ~/ComfyUI, "
-            "~/Hogen/code/ComfyUI, /workspace/ComfyUI, /opt/ComfyUI.\n"
+            "/workspace/ComfyUI, /opt/ComfyUI.\n"
             "Next steps: pass --comfyui-path /path/to/ComfyUI, or set "
             "COMFYUI_PATH=/path/to/ComfyUI before re-running.",
             flush=True,

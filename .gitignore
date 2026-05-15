@@ -1,3 +1,26 @@
+# Python
 __pycache__/
-*.pyc
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Local backups created during refactors
 *.bak_*
+
+# Editor & IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Local outputs
+batch_outputs/
+image_job_outputs/
+*.workflow.json.tmp
+*.part
