@@ -337,5 +337,33 @@ class WorkflowToolTests(unittest.TestCase):
         self.assertIn("inputs_collected", report["auto_satisfied_states"])
         self.assertEqual(report["next_checkpoint"]["state"], "model_workflow_selected")
 
+    def test_preflight_compact_omits_full_analysis(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            comfyui = self.fake_comfyui(Path(tmp))
+            report = self.run_script(
+                str(SCRIPTS / "preflight_report.py"),
+                "cat",
+                "--template",
+                str(ROOT / "references/comfyui-assistant-v1/workflows/txt2img.json"),
+                "--comfyui-path",
+                str(comfyui),
+                "--model",
+                "model.safetensors",
+                "--positive",
+                "cat",
+                "--no-api",
+                "--compact",
+                "--json",
+            )
+
+        self.assertNotIn("analysis", report)
+        self.assertNotIn("prompts", report)
+        self.assertIn("analysis_summary", report)
+        self.assertTrue(report["can_save"])
+        self.assertEqual(report["blockers"], [])
+        self.assertEqual(report["analysis_summary"]["blockers"], 0)
+        self.assertEqual(report["analysis_summary"]["string_placeholders"], 0)
+
+
 if __name__ == "__main__":
     unittest.main()

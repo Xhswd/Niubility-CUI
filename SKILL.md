@@ -61,6 +61,77 @@ Good interaction checkpoints:
 
 If the assistant is uncertain whether a confirmation checkpoint has been satisfied, treat it as not satisfied and ask.
 
+## AI Calling Guide
+
+This skill is driven by an AI assistant calling the scripts in `scripts/`. To
+keep latency and context use low, follow this calling pattern instead of
+running every script on every request.
+
+### Default minimum path
+
+1. `task_router.py "<request>" --json` — routes the request to a mode. Skip
+   only when the user has already chosen a mode or named a specific script.
+2. `interaction_plan.py "<request>" --inputs '<already known JSON>' --json` —
+   returns the next user-facing question. Pass everything you already know
+   (family, prompt, model, workflow path, input_image, mask_image, etc.) so
+   that satisfied checkpoints are auto-skipped.
+3. Ask the user only what the `next_checkpoint.question` asks for, then call
+   `interaction_plan.py` again with `--state <last_state>` and the updated
+   `--inputs`.
+4. When the next checkpoint requires capability data, call
+   `compat_recommender.py "<request>" --json` once and reuse its output.
+5. Before any of these actions, always call `preflight_report.py --compact
+   --json`: run_workflow, write_file, install_node, download_model,
+   start_batch, overwrite_file. Use `--compact` so the AI receives only the
+   blockers, warnings, and final can_save/can_run flags instead of full
+   workflow analysis.
+
+### When to skip steps
+
+- Skip `scan_capabilities.py` if `compat_recommender.py` or
+  `preflight_report.py` already runs — they call `model_inventory` and
+  `node_inventory` internally.
+- Skip `interaction_plan.py` if the user has already approved a concrete
+  action this turn; do not re-ask the same checkpoint.
+- Skip `task_router.py` if the diagnosis is `workflow_diagnosis` and the user
+  already provided a workflow path (jump straight to `workflow_analyzer.py`).
+
+### Inputs you can pass to `interaction_plan.py --inputs`
+
+Use these keys when the user has already supplied the information. Any of
+them in the JSON will auto-satisfy the corresponding checkpoint:
+
+- Image: `family`, `task_type`, `prompt`, `positive`, `input_image`,
+  `mask_image`, `garment_image`, `model`, `workflow`, `template`,
+  `prompt_reviewed`, `preflight_reviewed`.
+- Diagnosis: `workflow`, `error_log`, `findings_reviewed`,
+  `repair_confirmed`.
+- Management: `management_scope`, `change_confirmed`.
+- Batch: `batch_plan`, `smoke_test_passed`.
+- API export: `language`, `output_dir`.
+- Video / audio / 3D: `source_type`, `audio_scope`, `scope_3d`,
+  `preflight_reviewed`.
+- Environment scan: `scan_depth`.
+
+### Output mode rules
+
+- For AI consumption, always pass `--json`. For preflight specifically, prefer
+  `--compact --json` unless you need the full analysis to answer the user.
+- `compact` output is stable: `status`, `family`, `can_save`, `can_run`,
+  `blockers`, `warnings`, `missing_user_inputs`, `planned_actions`,
+  `recommended_next_options`, `analysis_summary`.
+- The full report (without `--compact`) is appropriate when the AI is asked
+  "why" something is blocked — it contains per-node references and per-link
+  details.
+
+### Confirmations are still required
+
+`--inputs` and `--compact` reduce friction, but they do not remove the user
+checkpoints listed under "Interaction Model". A pre-approved `--inputs` set
+does not authorize destructive or external-side-effect actions; always
+present the next checkpoint's options to the user before executing
+`blocks_actions`.
+
 ## Task Router
 
 Classify the request into one primary mode. If multiple modes apply, complete the blocking mode first.

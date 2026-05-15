@@ -230,6 +230,40 @@ def print_text(report: dict[str, Any]) -> None:
         bullet(item)
 
 
+def compact_report(report: dict[str, Any]) -> dict[str, Any]:
+    analysis = report.get("analysis") or {}
+    findings = analysis.get("findings") or []
+    summary = {
+        "findings_total": len(findings),
+        "blockers": len(report.get("blockers") or []),
+        "warnings": len(report.get("warnings") or []),
+        "node_count": analysis.get("node_count"),
+        "missing_node_classes": len(analysis.get("missing_nodes") or []),
+        "missing_models": sum(
+            1
+            for item in (analysis.get("model_references") or [])
+            if item.get("exists") is False and not item.get("is_placeholder")
+        ),
+        "string_placeholders": len(analysis.get("string_placeholders") or []),
+        "broken_links": len(analysis.get("broken_links") or []),
+    }
+    return {
+        "task": report.get("task"),
+        "family": report.get("family"),
+        "workflow": report.get("workflow"),
+        "model": report.get("model"),
+        "can_save": report.get("can_save"),
+        "can_run": report.get("can_run"),
+        "missing_user_inputs": report.get("missing_user_inputs", []),
+        "blockers": report.get("blockers", []),
+        "warnings": report.get("warnings", []),
+        "planned_actions": report.get("planned_actions", []),
+        "recommended_next_options": report.get("recommended_next_options", []),
+        "user_confirmation_required": report.get("user_confirmation_required"),
+        "analysis_summary": summary,
+    }
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("task", nargs="*", help="Natural-language task")
@@ -263,6 +297,11 @@ def main() -> int:
     parser.add_argument("--run", action="store_true", help="Mark run_workflow as the planned action")
     parser.add_argument("--output", help="Optional JSON report path to write")
     parser.add_argument("--json", action="store_true")
+    parser.add_argument(
+        "--compact",
+        action="store_true",
+        help="Trim the report to status, blockers, missing inputs, and a short analysis summary.",
+    )
     args = parser.parse_args()
 
     try:
@@ -274,13 +313,18 @@ def main() -> int:
         print(f"Failed to build preflight report: {exc}")
         return 2
 
+    output_report = compact_report(report) if args.compact else report
+
     if args.output:
         output = Path(args.output).expanduser().resolve()
         output.parent.mkdir(parents=True, exist_ok=True)
-        output.write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
+        output.write_text(
+            json.dumps(output_report, indent=2, ensure_ascii=False),
+            encoding="utf-8",
+        )
 
     if args.json:
-        print(json.dumps(report, indent=2, ensure_ascii=False))
+        print(json.dumps(output_report, indent=2, ensure_ascii=False))
     else:
         print_text(report)
     ok = report["can_run"] if args.run else report["can_save"]
