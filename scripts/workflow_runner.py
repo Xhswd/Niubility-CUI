@@ -92,7 +92,15 @@ def history_error_messages(history_item: dict[str, Any]) -> list[dict[str, Any]]
     return errors
 
 
-def download_outputs(outputs: list[dict[str, Any]], output_dir: Path, timeout: float) -> list[str]:
+DOWNLOAD_CHUNK_SIZE = 1024 * 1024
+
+
+def download_outputs(
+    outputs: list[dict[str, Any]],
+    output_dir: Path,
+    timeout: float,
+    max_bytes: int,
+) -> list[str]:
     output_dir.mkdir(parents=True, exist_ok=True)
     downloaded = []
     for item in outputs:
@@ -101,8 +109,28 @@ def download_outputs(outputs: list[dict[str, Any]], output_dir: Path, timeout: f
         if not url or not filename:
             continue
         target = output_dir / Path(filename).name
-        with urllib.request.urlopen(url, timeout=timeout) as response:
-            target.write_bytes(response.read())
+        total = 0
+        tmp = target.with_suffix(target.suffix + ".part")
+        try:
+            with urllib.request.urlopen(url, timeout=timeout) as response, tmp.open("wb") as handle:
+                while True:
+                    chunk = response.read(DOWNLOAD_CHUNK_SIZE)
+                    if not chunk:
+                        break
+                    total += len(chunk)
+                    if total > max_bytes:
+                        raise OSError(
+                            f"Download exceeded max_bytes={max_bytes} for {filename}"
+                        )
+                    handle.write(chunk)
+            tmp.replace(target)
+        except BaseException:
+            if tmp.exists():
+                try:
+                    tmp.unlink()
+                except OSError:
+                    pass
+            raise
         downloaded.append(str(target))
     return downloaded
 
@@ -117,11 +145,17 @@ def wait_for_history(
     deadline = time.time() + timeout
     history_url = f"{base_url.rstrip('/')}/history/{urllib.parse.quote(prompt_id)}"
     last_error = None
+    terminal_status_strs = {"success", "error", "failed", "interrupted"}
     while time.time() < deadline:
         try:
             history = get_json(history_url, timeout=request_timeout)
             if isinstance(history, dict) and prompt_id in history:
-                return history[prompt_id]
+                history_item = history[prompt_id]
+                status = history_item.get("status", {}) if isinstance(history_item, dict) else {}
+                completed_flag = status.get("completed") if isinstance(status, dict) else None
+                status_str = status.get("status_str") if isinstance(status, dict) else None
+                if completed_flag is True or status_str in terminal_status_strs:
+                    return history_item
         except (urllib.error.URLError, TimeoutError, json.JSONDecodeError, OSError) as exc:
             last_error = str(exc)
         time.sleep(poll)
@@ -165,6 +199,12 @@ def main() -> int:
     parser.add_argument("--poll", type=float, default=1.0, help="Polling interval in seconds")
     parser.add_argument("--no-wait", action="store_true", help="Submit and return without polling history")
     parser.add_argument("--download-dir", help="Download output files into this directory")
+    parser.add_argument(
+        "--max-download-bytes",
+        type=int,
+        default=1024 * 1024 * 1024,
+        help="Per-file download size cap in bytes (default 1 GiB)",
+    )
     parser.add_argument("--report", help="Write a JSON run report to this path")
     parser.add_argument("--json", action="store_true", help="Print JSON report")
     args = parser.parse_args()
@@ -222,6 +262,7 @@ def main() -> int:
                     report["outputs"],
                     Path(args.download_dir).expanduser().resolve(),
                     timeout=args.request_timeout,
+                    max_bytes=args.max_download_bytes,
                 )
         except (urllib.error.URLError, TimeoutError, json.JSONDecodeError, OSError) as exc:
             report["status"] = "wait_failed"

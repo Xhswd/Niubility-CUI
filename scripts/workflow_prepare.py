@@ -67,7 +67,7 @@ def prepare(workflow: dict[str, Any], args: argparse.Namespace) -> dict[str, Any
         "input_image": args.input_image,
         "mask_image": args.mask_image,
     }
-    seed = args.seed if args.seed is not None else random.randint(0, 2**63 - 1)
+    seed = args.seed if args.seed is not None else random.randint(0, 2**32 - 1)
 
     for node in workflow.values():
         if not isinstance(node, dict):
